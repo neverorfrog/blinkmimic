@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import mujoco
 import torch
 from mjlab.envs.mdp import dr
-from mjlab.managers.event_manager import RecomputeLevel
+from mjlab.managers.event_manager import recompute_groups
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 
 if TYPE_CHECKING:
@@ -181,7 +181,8 @@ class DomainRandomizer:
         for func, cfg, _ in self._terms:
             cfg.resolve(env.scene)
             fields.update(func.model_fields)
-        self.recompute = max((func.recompute for func, _, _ in self._terms), default=RecomputeLevel.none)
+        term_fields = tuple(f for func, _, _ in self._terms for f in func.model_fields)
+        self.recompute = recompute_groups(term_fields, sim.mj_model)
         sim.expand_model_fields(tuple(sorted(fields)))
 
     # ------------------------------------------------------------------ once per env
@@ -229,7 +230,7 @@ class DomainRandomizer:
             xi[env_ids, L.slices["solref"]] = torch.cat((tc, dr_), -1)
         for func, cfg, params in self._terms:
             func(env, env_ids, asset_cfg=cfg, **params)
-        if self.recompute > RecomputeLevel.none:
+        if self.recompute:
             sim.recompute_constants(self.recompute)
         # read the applied values back into xi
         if c.com_mass_range is not None:
